@@ -1,0 +1,31 @@
+{
+  "title": "Guess the Animal Sound!",
+  "voice": {
+    "engine": "edge",
+    "edge_voice": "en-US-AnaNeural",
+    "edge_rate": "+0%",
+    "edge_pitch": "+0Hz",
+    "espeak_voice": "en-us+f3"
+  },
+  "intro": {
+    "lines": ["Guess the animal!", "Ready?"],
+    "title": "GUESS THE\nANIMAL!"
+  },
+  "animals": [
+    {"id": "cow",   "name": "COW",   "sound_text": "MOO!",        "bg": ["#7fd6ff", "#c9f1ff"], "accent": "#ff5fa2"},
+    {"id": "dog",   "name": "DOG",   "sound_text": "WOOF WOOF!",  "bg": ["#ffd35c", "#fff2b8"], "accent": "#ff7a2f"},
+    {"id": "cat",   "name": "CAT",   "sound_text": "MEOW!",       "bg": ["#c7a6ff", "#efe3ff"], "accent": "#7a3cff"},
+    {"id": "duck",  "name": "DUCK",  "sound_text": "QUACK QUACK!","bg": ["#6fe3b4", "#d4fbe9"], "accent": "#00a86b"},
+    {"id": "pig",   "name": "PIG",   "sound_text": "OINK OINK!",  "bg": ["#ff9ec4", "#ffe1ee"], "accent": "#e83a7c"},
+    {"id": "sheep", "name": "SHEEP", "sound_text": "BAA!",        "bg": ["#ffb36b", "#ffe6cc"], "accent": "#e85d00"}
+  ],
+  "lines": {
+    "question": "Who is this?",
+    "answer": "It's a {name}!",
+    "says": "The {name} says..."
+  },
+  "outro": {
+    "lines": ["You did it! Great job!", "Let's play again!"],
+    "title": "GREAT\nJOB!"
+  }
+}
