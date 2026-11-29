@@ -83,12 +83,19 @@ def build(script: dict, fps: int = 30):
         clips.append((at, x, gain, "sfx"))
 
     # ---- intro (the hook: must grab attention in the first second) ------
+    # Frame 0 already shows the title; the voice starts almost immediately and
+    # six mystery animals pop in one by one on a rising scale (C D E G A C).
     t = 0.0
-    sfx(A.sfx_pop(), 0.02, 0.5)
-    end = t + 0.25
+    sfx(A.sfx_pop(), 0.02, 0.45)
+    pops = [-0.2 + 0.12 * i for i in range(len(script["animals"]))]
+    for at, m in zip(pops, (84, 86, 88, 91, 93, 96, 98, 100)):
+        sfx(A.sfx_blip(A._midi(m)), max(0.03, at + 0.1), 0.32)
+    end = t + 0.15
     for line in script["intro"]["lines"]:
         end = say(line, end) + 0.12
-    tl.segments.append(Segment("intro", 0.0, max(2.4, end + 0.1), {"title": script["intro"]["title"]}))
+    tl.segments.append(Segment("intro", 0.0, max(2.4, end + 0.1), {
+        "title": script["intro"]["title"], "pops": pops,
+        "badge": script["intro"].get("badge", "CAN YOU GUESS\nALL %d?" % len(script["animals"]))}))
     t = tl.segments[-1].end
 
     # ---- one quiz round per animal ----------------------------------------
@@ -103,7 +110,7 @@ def build(script: dict, fps: int = 30):
         c0 = q_end + 0.15
         ticks = [c0, c0 + 0.55, c0 + 1.1]
         for k, tk in enumerate(ticks):
-            sfx(A.sfx_tick(1000 + 200 * k), tk, 0.6)
+            sfx(A.sfx_tick(A._midi(79 + 2 * k)), tk, 0.6)  # G A B ... resolved by the reveal
         reveal = c0 + 1.65
         sfx(A.sfx_pop(), reveal, 0.55)
         sfx(A.sfx_sparkle(), reveal + 0.05, 0.5)
@@ -115,7 +122,8 @@ def build(script: dict, fps: int = 30):
         snd_dur = len(snd) / A.SR
         clips.append((snd_on, snd, 0.95, "animal"))
         tl.cues.append(Cue(snd_on, "animal", a["sound_text"], snd_dur))
-        end = snd_on + snd_dur + 0.6
+        sfx(A.sfx_boing(), snd_on + snd_dur + 0.05, 0.35)  # proud hop
+        end = snd_on + snd_dur + 0.7
         tl.segments.append(Segment("animal", s, end, {
             "animal": a, "index": i, "prev_bg": list(prev_bg), "q_on": q_on, "ticks": ticks,
             "reveal": reveal, "says_on": says_on, "snd_on": snd_on, "snd_dur": snd_dur,
@@ -146,4 +154,4 @@ def build(script: dict, fps: int = 30):
     # duck the music under voice AND animal sounds so kids hear them clearly
     mus *= A.duck_envelope(voice + fx * 0.5, depth=0.4)
     mix = voice + fx + mus
-    return tl, A.normalize(mix, 0.95)
+    return tl, A.soft_limit(mix)

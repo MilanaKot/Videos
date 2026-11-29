@@ -64,7 +64,7 @@ def key_moments(tl):
     out = []
     for s in tl.segments:
         if s.kind == "intro":
-            out.append((s.start + 1.2, "HOOK: title + silhouettes"))
+            out.append((s.start + 1.2, "HOOK: can you guess all 6?"))
         elif s.kind == "animal":
             d, nm = s.data, s.data["animal"]["name"]
             out += [(d["ticks"][1] + 0.2, f"{nm}: who is this? 3-2-1"),

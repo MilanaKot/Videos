@@ -5,9 +5,13 @@ Screen layout (YouTube Shorts safe zones respected):
     y  230-290   progress dots (1..6)
     y  330-560   caption ("WHO IS THIS?", "IT'S A COW!")
     y  580-1360  stage: the animal stands on a hill, feet at y=1360
+                 (sprite 860 px wide centred on x=540 -> character stays x<950)
     y 1400-1620  countdown 3-2-1  /  big animal NAME
     y 1650-1920  Shorts UI (title, channel) - background only
     x  >950      Shorts UI buttons on the right - nothing important there
+
+Only decoration (clouds, twinkles, sound-wave arcs, confetti) may drift into
+the UI zones; text and characters never do.
 """
 
 from __future__ import annotations
@@ -19,7 +23,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from .characters import silhouette, sprite
+from .characters import puppet
 
 W, H = 1080, 1920
 FEET_Y = 1360
@@ -103,24 +107,60 @@ def _theta():
     return np.arctan2(ys - 900 / 2, xs - STAGE_CX / 2), np.hypot(ys - 450, xs - 270)
 
 
+@lru_cache(maxsize=8)
+def cloud_img(w):
+    """Soft white cartoon cloud (decoration only, slightly transparent)."""
+    h = int(w * 0.5)
+    s2 = 2
+    im = Image.new("RGBA", (w * s2, h * s2), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    for cx, cy, r in ((0.25, 0.66, 0.2), (0.45, 0.45, 0.28), (0.68, 0.56, 0.24), (0.84, 0.72, 0.15),
+                      (0.5, 0.74, 0.22)):
+        d.ellipse([(cx - r) * w * s2, cy * h * s2 - r * w * s2, (cx + r) * w * s2, cy * h * s2 + r * w * s2],
+                  fill=(255, 255, 255, 215))
+    d.rectangle([0, int(h * 0.86) * s2, w * s2, h * s2], fill=(0, 0, 0, 0))  # flat bottom
+    return im.resize((w, h), Image.LANCZOS)
+
+
+CLOUDS = ((40, 120, 330, 16), (620, 610, 240, -11), (300, 880, 190, 22))  # x0, y, width, px/s
+TWINKLES = [(90, 420), (985, 560), (150, 980), (1010, 1010), (70, 720), (940, 300), (520, 160), (800, 130)]
+
+
 def background(colors, t):
-    """Gradient + slowly rotating soft sun-rays (classic kids-video look)."""
+    """Gradient + slowly rotating sun-rays + drifting clouds and twinkles."""
     th, r = _theta()
     rays = 0.5 + 0.5 * np.sin(14 * (th + t * 0.25))
     rays = np.clip((rays - 0.35) * 3, 0, 1) * np.clip(r / 120, 0, 1) * 0.22
     col = gradient(*colors)
     out = col + (255 - col) * rays[..., None]
-    im = Image.fromarray(out.astype(np.uint8), "RGB").resize((W, H), Image.BILINEAR)
-    return im.convert("RGBA")
+    im = Image.fromarray(out.astype(np.uint8), "RGB").resize((W, H), Image.BILINEAR).convert("RGBA")
+    for x0, y, w, v in CLOUDS:
+        x = (x0 + v * t) % (W + w) - w
+        blit(im, cloud_img(w), x, y + 8 * math.sin(t * 0.7 + x0))
+    d = ImageDraw.Draw(im)
+    for i, (x, y) in enumerate(TWINKLES):  # four-point sparkles that pulse in and out
+        k = math.sin(t * 2.6 + i * 1.9)
+        if k > 0:
+            rr = 26 * k
+            d.polygon([(x, y - rr), (x + rr * 0.22, y - rr * 0.22), (x + rr, y), (x + rr * 0.22, y + rr * 0.22),
+                       (x, y + rr), (x - rr * 0.22, y + rr * 0.22), (x - rr, y), (x - rr * 0.22, y - rr * 0.22)],
+                      fill=(255, 255, 255, 255))
+    return im
 
 
 @lru_cache(maxsize=1)
 def ground():
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    d.ellipse([-420, FEET_Y - 70, W + 420, FEET_Y + 1100], fill=(126, 217, 87), outline=DARK, width=10)
+    d.ellipse([-420, FEET_Y - 70, W + 420, FEET_Y + 1100], fill=(134, 222, 92), outline=DARK, width=10)
     d.ellipse([-300, FEET_Y - 20, W + 300, FEET_Y + 1100], fill=(108, 199, 72))
+    d.ellipse([-200, FEET_Y + 260, W + 200, FEET_Y + 1300], fill=(96, 186, 66))
     rng = np.random.default_rng(3)
+    for _ in range(26):  # grass tufts
+        x = int(rng.uniform(20, W - 20))
+        y = int(rng.uniform(FEET_Y + 40, H - 20))
+        for dx, hgt in ((-13, 22), (0, 34), (13, 24)):
+            d.line([(x + dx * 0.4, y), (x + dx, y - hgt)], fill=(74, 160, 56), width=7)
     for _ in range(14):  # little flowers on the hill
         x = int(rng.uniform(40, W - 40))
         y = int(rng.uniform(FEET_Y + 60, H - 40))
@@ -198,9 +238,18 @@ def iris(base, new_bg, p):
 # UI pieces
 # ---------------------------------------------------------------------------
 
-def caption(base, text, t, t_on, y=450, size=118, color=(255, 255, 255)):
+def zoom(base, k, cx=STAGE_CX, cy=980):
+    """Camera punch-in around (cx, cy)."""
+    if k <= 1.001:
+        return base
+    box = (cx - cx / k, cy - cy / k, cx + (W - cx) / k, cy + (H - cy) / k)
+    return base.transform((W, H), Image.EXTENT, box, Image.BILINEAR)
+
+
+def caption(base, text, t, t_on, y=450, size=118, color=(255, 255, 255), pulse=0.0):
     p = prog(t, t_on, 0.35)
-    blit_center(base, text_img(text, size, color), W / 2, y, scale=0.4 + 0.6 * ease_out_back(p))
+    k = 1 + pulse * math.sin(t * 7)
+    blit_center(base, text_img(text, size, color), W / 2, y, scale=(0.4 + 0.6 * ease_out_back(p)) * k)
 
 
 def progress_dots(base, idx, total, t, accent):
@@ -221,42 +270,90 @@ def progress_dots(base, idx, total, t, accent):
             d.ellipse([x - 22, y - 22, x + 22, y + 22], fill=(255, 255, 255), outline=DARK, width=5)
 
 
-def countdown(base, t, ticks, accent):
-    for k, tk in enumerate(ticks):
-        end = ticks[k + 1] if k + 1 < len(ticks) else tk + 0.55
-        if tk <= t < end:
-            p = prog(t, tk, 0.3)
-            s = 0.3 + 0.7 * ease_out_back(p)
-            bub = Image.new("RGBA", (260, 260), (0, 0, 0, 0))
-            dd = ImageDraw.Draw(bub)
-            dd.ellipse([10, 10, 250, 250], fill=hex_rgb(accent) + (255,), outline=DARK, width=12)
-            num = text_img(str(3 - k), 170, sw=12, shadow=False)
-            bub.alpha_composite(num, ((260 - num.width) // 2, (260 - num.height) // 2 - 4))
-            blit_center(base, bub, W / 2, 1510, scale=s, angle=math.sin(t * 10) * 6)
+def countdown(base, t, ticks, reveal, accent):
+    """3-2-1 bubble with a ring that empties until the reveal."""
+    if not ticks[0] <= t < reveal:
+        return
+    k = max(i for i, tk in enumerate(ticks) if tk <= t)
+    p = prog(t, ticks[k], 0.3)
+    s = 0.3 + 0.7 * ease_out_back(p)
+    size = 300
+    bub = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    dd = ImageDraw.Draw(bub)
+    left = 1 - (t - ticks[0]) / (reveal - ticks[0])
+    dd.ellipse([6, 6, size - 6, size - 6], fill=DARK + (255,))
+    dd.pieslice([14, 14, size - 14, size - 14], -90, -90 + 360 * left, fill=(255, 255, 255, 255))
+    dd.ellipse([34, 34, size - 34, size - 34], fill=hex_rgb(accent) + (255,), outline=DARK, width=10)
+    num = text_img(str(3 - k), 160, sw=12, shadow=False)
+    bub.alpha_composite(num, ((size - num.width) // 2, (size - num.height) // 2 - 4))
+    blit_center(base, bub, W / 2, 1505, scale=s * 0.92, angle=math.sin(t * 10) * 5)
 
 
-def question_marks(base, t, accent):
-    for k, (x, y, sz) in enumerate(((210, 760, 150), (880, 690, 190), (850, 1120, 120))):
+def question_marks(base, t, accent, spots=((210, 760, 150), (880, 690, 190), (850, 1120, 120))):
+    for k, (x, y, sz) in enumerate(spots):
         q = text_img("?", sz, hex_rgb(accent) if k % 2 else (255, 255, 255))
         blit_center(base, q, x, y + 22 * math.sin(t * 4 + k * 2), angle=12 * math.sin(t * 3 + k))
 
 
+def butterfly(base, t, color, phase=0.0):
+    """A tiny butterfly wandering around the sky (pure decoration)."""
+    x = 500 + 380 * math.sin(t * 0.55 + phase)
+    y = 690 + 90 * math.sin(t * 1.3 + phase * 2) + 30 * math.sin(t * 3.1)
+    flap = abs(math.sin(t * 16))
+    d = ImageDraw.Draw(base)
+    for side in (-1, 1):
+        w = 10 + 30 * flap
+        d.ellipse([min(x, x + side * w), y - 34, max(x, x + side * w), y + 4], fill=color, outline=DARK, width=4)
+        d.ellipse([min(x, x + side * w * 0.7), y - 2, max(x, x + side * w * 0.7), y + 24], fill=color,
+                  outline=DARK, width=4)
+    d.rounded_rectangle([x - 4, y - 26, x + 4, y + 20], radius=4, fill=DARK)
+
+
+def ground_shadow(base, x, feet, w, lift=0.0):
+    k = clamp(1 - lift / 260, 0.4, 1)
+    rx, ry = int(w * 0.36 * k), int(w * 0.045 * k) + 4
+    if rx < 4:
+        return
+    sh = Image.new("RGBA", (rx * 2, ry * 2), (0, 0, 0, 0))
+    ImageDraw.Draw(sh).ellipse([0, 0, rx * 2 - 1, ry * 2 - 1], fill=(30, 80, 40, int(95 * k)))
+    blit(base, sh, x - rx - w * 0.05, feet - ry - 2)
+
+
+def stand(base, x, feet, w, hop, row, t):
+    """Group shots: the back row rides on little clouds, the front row is on the hill."""
+    if row:
+        ground_shadow(base, x, feet, w, hop)
+    else:
+        c = cloud_img(int(w * 1.15))
+        blit(base, c, x - c.width / 2 - w * 0.04, feet - c.height * 0.42 + 6 * math.sin(t * 2))
+
+
 def burst(base, t, t0, accent):
-    """Star confetti exploding from the animal at the reveal."""
-    p = (t - t0) / 1.0
+    """Shockwave ring + stars and confetti exploding from the animal at the reveal."""
+    p = (t - t0) / 1.1
     if not 0 <= p <= 1:
         return
     d = ImageDraw.Draw(base)
+    if p < 0.45:
+        q = p / 0.45
+        r = 220 + 760 * ease_out_cubic(q)
+        d.ellipse([STAGE_CX - r, 980 - r, STAGE_CX + r, 980 + r], outline=(255, 255, 255), width=int(34 * (1 - q)) + 2)
     rng = np.random.default_rng(int(t0 * 100))
-    cols = CONFETTI + [hex_rgb(accent)]
-    for i in range(22):
+    cols = CONFETTI + [hex_rgb(accent), (255, 255, 255)]
+    for i in range(30):
         ang = rng.uniform(0, 2 * math.pi)
-        dist = rng.uniform(250, 560) * ease_out_cubic(p)
+        dist = rng.uniform(300, 640) * ease_out_cubic(p)
         cx = STAGE_CX + math.cos(ang) * dist
-        cy = 980 + math.sin(ang) * dist + 300 * p * p
-        r = rng.uniform(22, 44) * (1 - p * 0.7)
+        cy = 980 + math.sin(ang) * dist * 0.9 + 320 * p * p
+        r = rng.uniform(30, 62) * (1 - p ** 3)
         c = cols[i % len(cols)]
-        d.polygon(star_pts(cx, cy, r, rot=p * 6 + i), fill=c + (255,), outline=DARK, width=4)
+        if r < 4:
+            continue
+        if i % 3:
+            d.polygon(star_pts(cx, cy, r, rot=p * 6 + i), fill=c, outline=DARK, width=max(2, int(r / 9)))
+        else:
+            d.ellipse([cx - r * 0.45, cy - r * 0.45, cx + r * 0.45, cy + r * 0.45], fill=c, outline=DARK,
+                      width=max(2, int(r / 9)))
 
 
 def flash(base, t, t0, dur=0.3):
@@ -266,7 +363,7 @@ def flash(base, t, t0, dur=0.3):
         base.alpha_composite(Image.new("RGBA", (W, H), (255, 255, 255, a)))
 
 
-def name_banner(base, name, t, t0, accent):
+def name_banner(base, name, t, t0, accent, beat=0.0):
     """Letters drop in one by one: C - O - W."""
     size = 210 if len(name) <= 4 else 180
     letters = [text_img(ch, size, hex_rgb(accent), stroke=(255, 255, 255), sw=16) for ch in name]
@@ -277,12 +374,30 @@ def name_banner(base, name, t, t0, accent):
         p = prog(t, t0 + i * 0.08, 0.35)
         if p > 0:
             y = 1505 - 140 * (1 - ease_out_back(p)) + 10 * math.sin(t * 6 + i)
-            blit_center(base, im, x + widths[i] / 2, y, scale=0.5 + 0.5 * ease_out_back(p),
+            blit_center(base, im, x + widths[i] / 2, y, scale=(0.5 + 0.5 * ease_out_back(p)) * (1 + 0.08 * beat),
                         angle=6 * math.sin(t * 5 + i * 1.3))
         x += widths[i]
 
 
-def speech_bubble(base, text, t, t0, accent):
+def sound_waves(base, t, t0, e, accent, cx, cy):
+    """Curved "((( )))" arcs radiating from the head while the animal is loud."""
+    if e < 0.08:
+        return
+    d = ImageDraw.Draw(base)
+    col = hex_rgb(accent)
+    for k in range(3):
+        f = ((t - t0) * 1.6 + k / 3) % 1.0
+        r = 215 + 150 * f
+        wd = int((1 - f) * 16 * min(1, e * 2)) + 1
+        if wd < 3:
+            continue
+        box = [cx - r, cy - r, cx + r, cy + r]
+        for a0 in (178, -28):  # left of the head, right of the head
+            d.arc(box, a0, a0 + 30, fill=DARK, width=wd + 8)
+            d.arc(box, a0 + 1, a0 + 29, fill=col, width=wd)
+
+
+def speech_bubble(base, text, t, t0, accent, e=0.0):
     p = prog(t, t0, 0.3)
     if p <= 0:
         return
@@ -296,7 +411,7 @@ def speech_bubble(base, text, t, t0, accent):
     d.polygon([(bw * 0.24, bh - 40), (bw * 0.40, bh - 40), (bw * 0.20, bh + 40)], fill=(255, 255, 255))
     bub.alpha_composite(txt, ((bw - txt.width) // 2, (bh - txt.height) // 2 + 4))
     wob = 4 * math.sin(t * 14)
-    blit_center(base, bub, W / 2 + 40, 470, scale=0.3 + 0.7 * ease_out_back(p), angle=wob)
+    blit_center(base, bub, W / 2 + 40, 470, scale=(0.3 + 0.7 * ease_out_back(p)) * (1 + 0.07 * e), angle=wob)
 
 
 # ---------------------------------------------------------------------------
@@ -307,22 +422,42 @@ def _blink(t, phase=0.0):
     return ((t + phase) % 2.9) < 0.13
 
 
+def _peek(t, phase=0.0):
+    """Eye state of a mystery silhouette: looks left, right, blinks."""
+    ph = (t + phase) % 2.6
+    if ph < 0.12 or 1.25 < ph < 1.36:
+        return "blink"
+    if 0.35 < ph < 1.1:
+        return "left"
+    if 1.5 < ph < 2.25:
+        return "right"
+    return "open"
+
+
 def render_intro(seg, t, tl):
+    """The hook. Frame 0 already shows the title and the challenge; the six
+    mystery animals pop up one after another during the first second."""
     base = background(INTRO_BG, t)
     base.alpha_composite(ground())
-    animals = [a["id"] for a in tl.animals]
-    # teaser: row of silhouettes bouncing in a wave
-    n = len(animals)
-    for i, a in enumerate(animals):
-        p = prog(t, seg.start + 0.1 + i * 0.07, 0.4)
-        sil = silhouette(a, 210)
-        x = 120 + i * (W - 240) / (n - 1)
-        hop = abs(math.sin(t * 5 + i * 0.7)) * 40
-        blit_feet(base, sil, x, FEET_Y + 40 - hop, sx=ease_out_back(p), sy=ease_out_back(p))
-    q = text_img("?", 420, (255, 214, 64), sw=22)
-    blit_center(base, q, W / 2, 900 + 25 * math.sin(t * 5), scale=0.3 + 0.7 * ease_out_back(prog(t, seg.start, 0.4)),
-                angle=10 * math.sin(t * 3))
-    caption(base, seg.data["title"], t, seg.start + 0.05, y=470, size=130)
+    question_marks(base, t, "#ffd640", spots=((105, 640, 120), (930, 650, 140)))
+    for i, a in enumerate(tl.animals):
+        row, col = divmod(i, 3)
+        x = 195 + col * 305 + (20 if row else 0)
+        feet = 1000 + row * 350
+        p = ease_out_back(prog(t, seg.data["pops"][i], 0.3), 2.6)
+        if p <= 0:
+            continue
+        hop = abs(math.sin(t * 5 + i * 0.9)) * 26
+        im = puppet(a["id"], width=360, sil=_peek(t, i * 0.47), tail=12 * math.sin(t * 9 + i),
+                    head=5 * math.sin(t * 3 + i * 1.7))
+        stand(base, x, feet, 360 * p, hop, row, t + i)
+        blit_feet(base, im, x, feet - hop, sx=p, sy=p, angle=3 * math.sin(t * 4 + i))
+    p = prog(t, seg.start - 0.2, 0.4)
+    blit_center(base, text_img(seg.data["title"], 132), W / 2, 440,
+                scale=(0.4 + 0.6 * ease_out_back(p)) * (1 + 0.03 * math.sin(t * 8)))
+    badge = text_img(seg.data["badge"], 92, (255, 226, 80))
+    blit_center(base, badge, W / 2, 1530, scale=ease_out_back(prog(t, seg.start - 0.25, 0.4)) *
+                (1 + 0.05 * math.sin(t * 9)), angle=-3)
     return base
 
 
@@ -336,33 +471,54 @@ def render_animal(seg, t, tl):
         base = iris(background(tuple(ev["prev_bg"]), t), base, prog(t, seg.start, 0.35))
     base.alpha_composite(ground())
     progress_dots(base, ev["index"], len(tl.animals), t, accent)
+    butterfly(base, t, hex_rgb(accent), ev["index"] * 1.7)
 
     revealed = t >= ev["reveal"]
     if not revealed:
-        sil = silhouette(a["id"], SPRITE_W)
         enter = ease_out_back(prog(t, seg.start + 0.1, 0.4))
-        wobble = 2.5 * math.sin(t * 6)
-        breathe = 1 + 0.02 * math.sin(t * 9)
-        blit_feet(base, sil, STAGE_CX, FEET_Y, sx=enter, sy=enter * breathe, angle=wobble)
+        # anticipation: the shadow trembles and crouches right before the reveal
+        ant = prog(t, ev["ticks"][-1], ev["reveal"] - ev["ticks"][-1]) ** 2
+        wobble = 2.5 * math.sin(t * 6) + 4 * ant * math.sin(t * 46)
+        breathe = 1 + 0.02 * math.sin(t * 9) - 0.10 * ant
+        sil = puppet(a["id"], width=SPRITE_W, sil=_peek(t, ev["index"] * 0.6), tail=8 * math.sin(t * 5),
+                     head=4 * math.sin(t * 2.4))
+        ground_shadow(base, STAGE_CX, FEET_Y, SPRITE_W * enter)
+        blit_feet(base, sil, STAGE_CX, FEET_Y, sx=enter * (1 + 0.05 * ant), sy=enter * breathe, angle=wobble)
         question_marks(base, t, accent)
         if t >= ev["q_on"]:
-            caption(base, "WHO IS THIS?", t, ev["q_on"])
-        countdown(base, t, ev["ticks"], accent)
+            caption(base, "WHO IS THIS?", t, ev["q_on"], pulse=0.03)
+        countdown(base, t, ev["ticks"], ev["reveal"], accent)
     else:
         pose = "normal"
         sx = sy = 1.0
-        jump = 0.0
-        if ev["snd_on"] <= t < ev["snd_on"] + ev["snd_dur"]:
+        jump = e = 0.0
+        tail = 14 * math.sin(t * 11)
+        head = 3.5 * math.sin(t * 2.6)
+        snd_end = ev["snd_on"] + ev["snd_dur"]
+        if ev["snd_on"] <= t < snd_end:
             i = int((t - ev["snd_on"]) * tl.fps)
             e = ev["snd_env"][min(i, len(ev["snd_env"]) - 1)]
             pose = "talk" if e > 0.18 else "normal"
             sy, sx = 1 + 0.10 * e, 1 - 0.06 * e
             jump = 30 * e
+            head += 7 * e  # throws the head back to call
+        elif t >= snd_end:  # proud little hop after the sound
+            h = prog(t, snd_end + 0.05, 0.45)
+            jump = 80 * math.sin(math.pi * h)
+            pose = "happy"
+            land = prog(t, snd_end + 0.5, 0.15)
+            if 0 < land < 1:
+                sy, sx = 1 - 0.08 * math.sin(math.pi * land), 1 + 0.06 * math.sin(math.pi * land)
+        elif t < ev["reveal"] + 0.7:
+            pose = "happy"
         elif _blink(t, ev["index"]):
             pose = "blink"
         punch = 1 + 0.25 * (1 - ease_out_back(prog(t, ev["reveal"], 0.45), 2.5))
         idle = 1 + 0.015 * math.sin(t * 2 * math.pi * 1.6)
-        spr = sprite(a["id"], pose, SPRITE_W)
+        spr = puppet(a["id"], pose, SPRITE_W, tail=tail, head=head)
+        ground_shadow(base, STAGE_CX, FEET_Y, SPRITE_W, jump)
+        if e:
+            sound_waves(base, t, ev["snd_on"], e, accent, STAGE_CX + 0.15 * SPRITE_W, FEET_Y - 0.52 * SPRITE_W - jump)
         blit_feet(base, spr, STAGE_CX, FEET_Y - jump, sx=sx * punch, sy=sy * punch * idle,
                   angle=3 * math.sin(t * 3))
         burst(base, t, ev["reveal"], accent)
@@ -371,25 +527,31 @@ def render_animal(seg, t, tl):
         elif t < ev["snd_on"]:
             caption(base, f"THE {a['name']} SAYS...", t, ev["says_on"], size=100)
         else:
-            speech_bubble(base, a["sound_text"], t, ev["snd_on"], accent)
-        name_banner(base, a["name"], t, ev["reveal"] + 0.15, accent)
+            speech_bubble(base, a["sound_text"], t, ev["snd_on"], accent, e)
+        name_banner(base, a["name"], t, ev["reveal"] + 0.15, accent, e)
         flash(base, t, ev["reveal"])
+        base = zoom(base, 1 + 0.07 * (1 - ease_out_cubic(prog(t, ev["reveal"], 0.4))))
     return base
 
 
 def render_outro(seg, t, tl):
     base = background(OUTRO_BG, t)
     base.alpha_composite(ground())
+    progress_dots(base, len(tl.animals), len(tl.animals), t, "#ffffff")
     animals = [a["id"] for a in tl.animals]
     # two rows of three happy animals doing a wave
     for i, a in enumerate(animals):
         row, col = divmod(i, 3)
-        x = 200 + col * 340
-        feet = 1080 + row * 330
+        x = 205 + col * 310 + (25 if row else 0)
+        feet = 1050 + row * 330
         p = ease_out_back(prog(t, seg.start + 0.1 + i * 0.1, 0.4))
-        hop = max(0, math.sin(t * 6 - i * 0.9)) * 45
-        pose = "talk" if hop > 30 else ("blink" if _blink(t, i) else "normal")
-        blit_feet(base, sprite(a, pose, 330), x, feet - hop, sx=p, sy=p)
+        if p <= 0:
+            continue
+        hop = max(0, math.sin(t * 6 - i * 0.9)) * 55
+        pose = "happy" if hop > 12 else ("blink" if _blink(t, i) else "normal")
+        im = puppet(a, pose, 340, tail=16 * math.sin(t * 12 + i), head=6 * math.sin(t * 6 - i * 0.9))
+        stand(base, x, feet, 340, hop, row, t + i)
+        blit_feet(base, im, x, feet - hop, sx=p, sy=p)
     # falling confetti
     d = ImageDraw.Draw(base)
     rng = np.random.default_rng(11)
@@ -397,10 +559,10 @@ def render_outro(seg, t, tl):
         x = rng.uniform(0, W) + 40 * math.sin(t * 2 + i)
         y = (rng.uniform(-H, 0) + (t - seg.start) * rng.uniform(300, 600)) % (H + 100) - 50
         c = CONFETTI[i % len(CONFETTI)]
-        d.polygon(star_pts(x, y, 18, rot=t * 3 + i), fill=c + (255,), outline=DARK, width=3)
-    caption(base, seg.data["title"], t, seg.start + 0.05, y=480, size=150)
+        d.polygon(star_pts(x, y, 24, rot=t * 3 + i), fill=c + (255,), outline=DARK, width=3)
+    caption(base, seg.data["title"], t, seg.start + 0.05, y=530, size=140, pulse=0.03)
     if t >= seg.data["again_on"]:
-        caption(base, "PLAY AGAIN!", t, seg.data["again_on"], y=1560, size=110, color=(255, 236, 120))
+        caption(base, "PLAY AGAIN!", t, seg.data["again_on"], y=1540, size=110, color=(255, 236, 120), pulse=0.05)
     # loop seam: wipe into the intro colours so the replay feels seamless
     if t > seg.end - 0.35:
         base = iris(base, background(INTRO_BG, t), prog(t, seg.end - 0.35, 0.35))

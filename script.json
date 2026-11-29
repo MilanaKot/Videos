@@ -9,7 +9,8 @@
   },
   "intro": {
     "lines": ["Guess the animal!", "Ready?"],
-    "title": "GUESS THE\nANIMAL!"
+    "title": "GUESS THE\nANIMAL!",
+    "badge": "CAN YOU GUESS\nALL 6?"
   },
   "animals": [
     {"id": "cow",   "name": "COW",   "sound_text": "MOO!",        "bg": ["#7fd6ff", "#c9f1ff"], "accent": "#ff5fa2"},
