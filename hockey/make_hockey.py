@@ -53,6 +53,8 @@ CLIPS = {
 # cap_y - высота подписей куска, если герой внизу кадра.
 # crop: (x, y, w, h) в исходном кадре 1080x1920 - приблизить мелкого героя.
 # sfx: [(имя эффекта, время от начала куска, громкость)].
+CAP_Y, TOP_Y = 1480, 465   # высота подписи внизу кадра и вверху (когда низ занят героями)
+
 SEGMENTS = [
     dict(kind="clip", src="E", start=0.2, end=4.0,
          caps=[("— Дышим-дышим\nсвежим воздухом, ребята!", 0.4, None)],
@@ -68,25 +70,26 @@ SEGMENTS = [
     dict(kind="clip", src="C2", start=5.3, end=9.3,           # довёз и положил в канистру (на 7.2 c)
          caps=[("!— Мама, мама, ты видела?\nЯ попал!", 1.9, None)],
          sfx=[("tick4", 1.9, 0.6), ("sparkle", 2.0, 0.5)]),
-    dict(kind="clip", src="D", start=1.0, end=3.6,
-         caps=[("!— Чур, не я!", 0.2, None)], cap_y=430,
-         sfx=[("blip", 0.2, 0.5)]),
-    dict(kind="clip", src="D", start=8.0, end=11.2,
-         caps=[("!— Так нечестно,\nдавай ещё раз!", 0.4, None)], cap_y=430,
-         sfx=[("tick1", 0.3, 0.6), ("tick2", 1.0, 0.6), ("tick3", 1.7, 0.6), ("tick4", 2.4, 0.7)]),
     dict(kind="clip", src="B", start=0.2, end=4.4, crop=(190, 330, 800, 1422),
          caps=[("!— Вжууух!\nСмотри, как умею!", 0.5, None)],
          sfx=[("pop", 0.5, 0.45)]),
     dict(kind="clip", src="B", start=5.6, end=9.2,
          caps=[("!— Мети-мети лёд!", 0.3, None)],
          sfx=[("whoosh", 0.2, 0.35), ("whoosh", 0.9, 0.35), ("whoosh", 1.6, 0.35)]),
-    dict(kind="clip", src="D", start=12.3, end=20.3, speed=1.6,
-         caps=[("— И корзину с игрушками\nна место отнеси", 0.8, None)],
-         sfx=[("whoosh", 0.0, 0.6), ("pop", 0.8, 0.45)]),
     dict(kind="clip", src="C1", start=0.0, end=3.9,
-         caps=[("— Мальчики, домой!", 0.2, None, 310),
-               ("!— Ну ещё пять минуточек!", 1.5, None, 420)],
+         caps=[("— Мальчики, домой!", 0.2, None, 350),
+               ("!— Ну ещё пять минуточек!", 1.5, None, 460)],
          sfx=[("pop", 0.2, 0.45), ("sparkle", 1.5, 0.6)]),
+    # мама велит убрать корзину -> разыгрывают на руках -> проигравший везёт
+    dict(kind="clip", src="D", start=1.0, end=4.2,
+         caps=[("— И отнесите корзину\nс игрушками на место", 0.2, None)], cap_y=TOP_Y,
+         sfx=[("pop", 0.2, 0.45)]),
+    dict(kind="clip", src="D", start=8.0, end=11.2,
+         caps=[("!— Так нечестно,\nдавай ещё раз!", 0.4, None)], cap_y=TOP_Y,
+         sfx=[("tick1", 0.3, 0.6), ("tick2", 1.0, 0.6), ("tick3", 1.7, 0.6), ("tick4", 2.4, 0.7)]),
+    dict(kind="clip", src="D", start=12.3, end=20.3, speed=1.6,
+         caps=[("!— Ну вот,\nопять проиграл…", 0.8, None)],
+         sfx=[("whoosh", 0.0, 0.6), ("blip", 0.8, 0.5)]),
     dict(kind="clip", src="Z", start=0.9, end=5.7,
          caps=[("!— Батя на льду!\nРазбежались, пацаны!", 0.3, None)],
          sfx=[("whoosh", 0.0, 0.6), ("tick_low", 0.3, 0.6), ("tick_low", 0.55, 0.6)]),
@@ -99,9 +102,9 @@ EN = {
     "— Мальчики,\nсобираем игрушки!": "Clean-up time, boys!\nToys away!",
     "!— Это моя шайба!\nЯ первый нашёл!": "!That's MY puck!\nI found it first!",
     "!— Мама, мама, ты видела?\nЯ попал!": "!Mommy, Mommy, did you see?\nI got it in!",
-    "!— Чур, не я!": "!Not it!",
     "!— Так нечестно,\nдавай ещё раз!": "!No fair!\nDo-over!",
-    "— И корзину с игрушками\nна место отнеси": "And put the toy basket\nback where it goes",
+    "— И отнесите корзину\nс игрушками на место": "And take the toy basket\nback where it goes",
+    "!— Ну вот,\nопять проиграл…": "!Aww,\nI lost again…",
     "!— Вжууух!\nСмотри, как умею!": "!Wheee!\nLook what I can do!",
     "!— Мети-мети лёд!": "!Sweepy sweepy sweep!",
     "— Мальчики, домой!": "Boys, time to go home!",
@@ -113,9 +116,9 @@ CS = {
     "— Мальчики,\nсобираем игрушки!": "Kluci,\nuklízíme hračky!",
     "!— Это моя шайба!\nЯ первый нашёл!": "!To je MŮJ puk!\nJá ho našel první!",
     "!— Мама, мама, ты видела?\nЯ попал!": "!Mami, mami, vidělas to?\nJá se trefil!",
-    "!— Чур, не я!": "!Já ne!",
     "!— Так нечестно,\nдавай ещё раз!": "!To není fér!\nJeště jednou!",
-    "— И корзину с игрушками\nна место отнеси": "A košík s hračkami\nvrať pěkně na místo",
+    "— И отнесите корзину\nс игрушками на место": "A košík s hračkami\nodneste na místo",
+    "!— Ну вот,\nопять проиграл…": "!Ach jo,\nzase jsem prohrál…",
     "!— Вжууух!\nСмотри, как умею!": "!Vžžžum!\nKoukej, co umím!",
     "!— Мети-мети лёд!": "!Zametej, zametej led!",
     "— Мальчики, домой!": "Kluci, jde se domů!",
@@ -157,7 +160,7 @@ def font(size):
     return f
 
 
-def caption_png(path, text, y0=1400):
+def caption_png(path, text, y0=CAP_Y):
     """Подпись на подложке «как в сторис»: полупрозрачная синяя плашка
     со скруглёнными углами плотно облегает каждую строку."""
     accent = text.startswith("!")
@@ -194,7 +197,7 @@ def render_segment(s, clips, out, tmp, idx):
     overlays = []  # (png, появление, исчезновение)
     for k, (text, t_in, t_out, *y) in enumerate(s.get("caps", [])):
         png = tmp / f"cap{idx}_{k}.png"
-        caption_png(png, TRANSLATION[text] if TRANSLATION else text, y[0] if y else s.get("cap_y", 1400))
+        caption_png(png, TRANSLATION[text] if TRANSLATION else text, y[0] if y else s.get("cap_y", CAP_Y))
         overlays.append((png, t_in, t_out))
 
     if s["kind"] == "still":
