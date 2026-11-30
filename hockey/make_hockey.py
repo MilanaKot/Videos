@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from kidsvideo import audio as au  # noqa: E402
 
 W, H, FPS = 1080, 1920, 30
-FONT = str(Path(__file__).resolve().parent.parent / "assets/fonts/BalsamiqSans-Bold.ttf")  # детский, с кириллицей
+FONT = str(Path(__file__).resolve().parent.parent / "assets/fonts/PlaypenSans.ttf")  # детский почерк, с кириллицей
 NAVY = (14, 38, 84)
 YELLOW = (255, 214, 64)
 
@@ -49,29 +49,22 @@ SEGMENTS = [
          title=("ЧЕШСКАЯ\nЭКСТРАЛИГА", "Тренировка. Суровые профессионалы."),
          sfx=[("tick_low", 0.15, 0.5)]),
     dict(kind="clip", src="A", start=0.0, end=6.2,
-         caps=[("Суровые профессионалы\nсобирают шайбы,\nкак малыши в песочнице", 1.4, None)],
+         caps=[("Старшая группа детсада\n«Шайбочка»", 1.4, None)],
          sfx=[("whoosh", 0.0, 0.6), ("pop", 1.4, 0.45)]),
     dict(kind="clip", src="C3", start=12.3, end=16.0,
-         caps=[("Старшая группа детсада\n«Шайбочка»", 0.3, None)],
-         sfx=[("blip", 0.3, 0.5)]),
+         sfx=[]),
     dict(kind="clip", src="C2", start=1.0, end=3.4, speed=0.65,
-         caps=[("Тем временем —\nбалет на льду", 0.4, None)], cap_y=250,
          sfx=[("whoosh", 0.0, 0.5), ("boing", 0.9, 0.6), ("sparkle", 1.6, 0.4)]),
     dict(kind="clip", src="D", start=1.0, end=3.6,
-         caps=[("Кто повезёт канистру?", 0.2, None)],
-         sfx=[("pop", 0.2, 0.45)]),
+         sfx=[]),
     dict(kind="clip", src="D", start=8.0, end=11.2,
-         caps=[("Камень… ножницы…\nбумага!", 0.2, None)],
          sfx=[("tick1", 0.3, 0.6), ("tick2", 1.0, 0.6), ("tick3", 1.7, 0.6), ("tick4", 2.4, 0.7)]),
     dict(kind="clip", src="D", start=12.3, end=20.3, speed=1.6,
-         caps=[("Проигравший открывает\nтурнир по кёрлингу", 0.8, None)],
-         sfx=[("whoosh", 0.0, 0.6), ("pop", 0.8, 0.45)]),
+         sfx=[("whoosh", 0.0, 0.6)]),
     dict(kind="clip", src="B", start=0.2, end=4.4, crop=(190, 330, 800, 1422),
-         caps=[("Стойка — хоть сейчас\nна Олимпиаду", 0.5, None)],
-         sfx=[("blip", 0.5, 0.5)]),
+         sfx=[]),
     dict(kind="clip", src="B", start=5.6, end=11.6, speed=1.25,
-         caps=[("Метём лёд! Метём!", 0.3, 2.7),
-               ("!— Мама, мама, ты видела?\nЯ попал!", 3.2, None)],
+         caps=[("!— Мама, мама, ты видела?\nЯ попал!", 3.2, None)],
          sfx=[("whoosh", 0.2, 0.35), ("whoosh", 0.9, 0.35), ("whoosh", 1.6, 0.35),
               ("tick4", 3.2, 0.6), ("sparkle", 3.3, 0.5)]),
     dict(kind="clip", src="C2", start=7.6, end=11.6,
@@ -106,6 +99,12 @@ def find_clips(folder: Path):
 # подписи
 # ---------------------------------------------------------------------------
 
+def font(size):
+    f = ImageFont.truetype(FONT, size)
+    f.set_variation_by_axes([700])  # вариативный шрифт: ось одна, жирность
+    return f
+
+
 def _text(d, xy, text, font, fill, stroke=5):
     """Текст с синей обводкой и мягкой тенью - читается и на льду, и на трибунах."""
     x, y = xy
@@ -118,7 +117,7 @@ def caption_png(path, text, y0=1400):
     """Подпись без плашки, чтобы не закрывать кадр."""
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     accent = text.startswith("!")
-    _text(ImageDraw.Draw(img), (W / 2, y0), text.lstrip("!"), ImageFont.truetype(FONT, 58),
+    _text(ImageDraw.Draw(img), (W / 2, y0), text.lstrip("!"), font(60),
           YELLOW if accent else (255, 255, 255))
     img.save(path)
 
@@ -127,8 +126,8 @@ def title_png(path, big, small):
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     d.rectangle((0, 0, W, H), fill=NAVY + (70,))
-    _text(d, (W / 2, 760), big, ImageFont.truetype(FONT, 128), (255, 255, 255), stroke=8)
-    _text(d, (W / 2, 980), small, ImageFont.truetype(FONT, 50), YELLOW)
+    _text(d, (W / 2, 760), big, font(122), (255, 255, 255), stroke=8)
+    _text(d, (W / 2, 980), small, font(48), YELLOW)
     img.save(path)
 
 
