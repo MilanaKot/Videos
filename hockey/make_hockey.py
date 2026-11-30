@@ -24,8 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from kidsvideo import audio as au  # noqa: E402
 
 W, H, FPS = 1080, 1920, 30
-FONT_BLACK = "/usr/share/fonts/opentype/inter/Inter-Black.otf"
-FONT_BOLD = "/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf"
+FONT = str(Path(__file__).resolve().parent.parent / "assets/fonts/BalsamiqSans-Bold.ttf")  # детский, с кириллицей
 NAVY = (14, 38, 84)
 YELLOW = (255, 214, 64)
 
@@ -40,8 +39,9 @@ CLIPS = {
 }
 
 # kind: "still" - стоп-кадр с медленным наездом, "clip" - кусок видео.
-# cap: (текст, задержка появления в секундах); cap_y - высота плашки, если
-# герой внизу кадра; title - большая заставка.
+# caps: [(текст, появление, исчезновение)] в секундах от начала куска
+# (None - до конца куска); текст с "!" в начале - жёлтый (реплика, финал);
+# cap_y - высота подписи, если герой внизу кадра; title - большая заставка.
 # crop: (x, y, w, h) в исходном кадре 1080x1920 - приблизить мелкого героя.
 # sfx: [(имя эффекта, время от начала куска, громкость)].
 SEGMENTS = [
@@ -49,31 +49,33 @@ SEGMENTS = [
          title=("ЧЕШСКАЯ\nЭКСТРАЛИГА", "Тренировка. Суровые профессионалы."),
          sfx=[("tick_low", 0.15, 0.5)]),
     dict(kind="clip", src="A", start=0.0, end=6.2,
-         cap=("Суровые профессионалы\nсобирают шайбы,\nкак малыши в песочнице", 1.4),
+         caps=[("Суровые профессионалы\nсобирают шайбы,\nкак малыши в песочнице", 1.4, None)],
          sfx=[("whoosh", 0.0, 0.6), ("pop", 1.4, 0.45)]),
     dict(kind="clip", src="C3", start=12.3, end=16.0,
-         cap=("Старшая группа детсада\n«Шайбочка»", 0.3),
+         caps=[("Старшая группа детсада\n«Шайбочка»", 0.3, None)],
          sfx=[("blip", 0.3, 0.5)]),
     dict(kind="clip", src="C2", start=1.0, end=3.4, speed=0.65,
-         cap=("Тем временем —\nбалет на льду", 0.4), cap_y=250,
+         caps=[("Тем временем —\nбалет на льду", 0.4, None)], cap_y=250,
          sfx=[("whoosh", 0.0, 0.5), ("boing", 0.9, 0.6), ("sparkle", 1.6, 0.4)]),
     dict(kind="clip", src="D", start=1.0, end=3.6,
-         cap=("Кто повезёт канистру?", 0.2),
+         caps=[("Кто повезёт канистру?", 0.2, None)],
          sfx=[("pop", 0.2, 0.45)]),
     dict(kind="clip", src="D", start=8.0, end=11.2,
-         cap=("Камень… ножницы…\nбумага!", 0.2),
+         caps=[("Камень… ножницы…\nбумага!", 0.2, None)],
          sfx=[("tick1", 0.3, 0.6), ("tick2", 1.0, 0.6), ("tick3", 1.7, 0.6), ("tick4", 2.4, 0.7)]),
     dict(kind="clip", src="D", start=12.3, end=20.3, speed=1.6,
-         cap=("Проигравший открывает\nтурнир по кёрлингу", 0.8),
+         caps=[("Проигравший открывает\nтурнир по кёрлингу", 0.8, None)],
          sfx=[("whoosh", 0.0, 0.6), ("pop", 0.8, 0.45)]),
     dict(kind="clip", src="B", start=0.2, end=4.4, crop=(190, 330, 800, 1422),
-         cap=("Стойка — хоть сейчас\nна Олимпиаду", 0.5),
+         caps=[("Стойка — хоть сейчас\nна Олимпиаду", 0.5, None)],
          sfx=[("blip", 0.5, 0.5)]),
-    dict(kind="clip", src="B", start=5.6, end=9.2,
-         cap=("Метём лёд! Метём!", 0.3),
-         sfx=[("whoosh", 0.2, 0.35), ("whoosh", 0.9, 0.35), ("whoosh", 1.6, 0.35)]),
+    dict(kind="clip", src="B", start=5.6, end=11.6, speed=1.25,
+         caps=[("Метём лёд! Метём!", 0.3, 2.7),
+               ("!— Мама, мама, ты видела?\nЯ попал!", 3.2, None)],
+         sfx=[("whoosh", 0.2, 0.35), ("whoosh", 0.9, 0.35), ("whoosh", 1.6, 0.35),
+              ("tick4", 3.2, 0.6), ("sparkle", 3.3, 0.5)]),
     dict(kind="clip", src="C2", start=7.6, end=11.6,
-         cap=("Хоккей — дело серьёзное.\nИногда.", 0.3), accent=True,
+         caps=[("!Хоккей — дело серьёзное.\nИногда.", 0.3, None)],
          sfx=[("sparkle", 0.3, 0.6)]),
 ]
 
@@ -104,38 +106,29 @@ def find_clips(folder: Path):
 # подписи
 # ---------------------------------------------------------------------------
 
-def caption_png(path, text, accent=False, y0=1300):
-    """Тёмно-синяя плашка с белым текстом в нижней трети (подо льдом пусто)."""
+def _text(d, xy, text, font, fill, stroke=5):
+    """Текст с синей обводкой и мягкой тенью - читается и на льду, и на трибунах."""
+    x, y = xy
+    kw = dict(font=font, anchor="mm", align="center", spacing=10)
+    d.multiline_text((x + 3, y + 5), text, fill=(0, 0, 0, 90), stroke_width=stroke, stroke_fill=(0, 0, 0, 90), **kw)
+    d.multiline_text((x, y), text, fill=fill, stroke_width=stroke, stroke_fill=NAVY, **kw)
+
+
+def caption_png(path, text, y0=1400):
+    """Подпись без плашки, чтобы не закрывать кадр."""
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    font = ImageFont.truetype(FONT_BLACK, 62)
-    lines = text.split("\n")
-    lh = 80
-    tw = max(d.textlength(line, font=font) for line in lines)
-    bw, bh = tw + 96, lh * len(lines) + 56
-    x0 = (W - bw) / 2
-    d.rounded_rectangle((x0, y0 + 8, x0 + bw, y0 + bh + 8), 40, fill=(0, 0, 0, 70))
-    d.rounded_rectangle((x0, y0, x0 + bw, y0 + bh), 40, fill=NAVY + (235,),
-                        outline=YELLOW + (255,) if accent else (255, 255, 255, 255), width=5)
-    for i, line in enumerate(lines):
-        d.text((W / 2, y0 + 28 + lh * i + lh / 2), line, font=font, anchor="mm",
-               fill=YELLOW if accent else (255, 255, 255))
+    accent = text.startswith("!")
+    _text(ImageDraw.Draw(img), (W / 2, y0), text.lstrip("!"), ImageFont.truetype(FONT, 58),
+          YELLOW if accent else (255, 255, 255))
     img.save(path)
 
 
 def title_png(path, big, small):
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rectangle((0, 0, W, H), fill=NAVY + (110,))
-    fb = ImageFont.truetype(FONT_BLACK, 124)
-    fs = ImageFont.truetype(FONT_BOLD, 50)
-    y = 700
-    for line in big.split("\n"):
-        d.text((W / 2 + 5, y + 6), line, font=fb, anchor="mm", fill=(0, 0, 0, 160))
-        d.text((W / 2, y), line, font=fb, anchor="mm", fill=(255, 255, 255))
-        y += 140
-    d.rectangle((W / 2 - 150, y - 55, W / 2 + 150, y - 45), fill=YELLOW)
-    d.text((W / 2, y + 30), small, font=fs, anchor="mm", fill=YELLOW)
+    d.rectangle((0, 0, W, H), fill=NAVY + (70,))
+    _text(d, (W / 2, 760), big, ImageFont.truetype(FONT, 128), (255, 255, 255), stroke=8)
+    _text(d, (W / 2, 980), small, ImageFont.truetype(FONT, 50), YELLOW)
     img.save(path)
 
 
@@ -153,13 +146,15 @@ def render_segment(s, clips, out, tmp, idx):
     n = seg_frames(s)
     dur = n / FPS
     src = str(clips[s["src"]])
-    png = tmp / f"cap{idx}.png"
+    overlays = []  # (png, появление, исчезновение)
     if "title" in s:
+        png = tmp / f"cap{idx}.png"
         title_png(png, *s["title"])
-        delay = 0.0
-    else:
-        caption_png(png, s["cap"][0], s.get("accent", False), s.get("cap_y", 1300))
-        delay = s["cap"][1]
+        overlays.append((png, 0.0, None))
+    for k, (text, t_in, t_out) in enumerate(s.get("caps", [])):
+        png = tmp / f"cap{idx}_{k}.png"
+        caption_png(png, text, s.get("cap_y", 1400))
+        overlays.append((png, t_in, t_out))
 
     if s["kind"] == "still":
         still = tmp / f"still{idx}.png"
@@ -174,11 +169,16 @@ def render_segment(s, clips, out, tmp, idx):
             x, y, w, h = s["crop"]
             base += f",crop={w}:{h}:{x}:{y}"
         base += f",scale={W}:{H}:flags=lanczos"
-    fc = (f"[0:v]{base},setsar=1,format=yuv420p[v];"
-          f"[1:v]format=rgba,fade=in:st={delay}:d=0.25:alpha=1[c];"
-          f"[v][c]overlay=0:0[o]")
-    run(["ffmpeg", "-y", *inputs, "-loop", "1", "-framerate", str(FPS), "-t", str(dur + 1), "-i", str(png),
-         "-filter_complex", fc, "-map", "[o]", "-frames:v", str(n), "-an",
+    fc = [f"[0:v]{base},setsar=1,format=yuv420p[v0]"]
+    for k, (png, t_in, t_out) in enumerate(overlays):
+        inputs += ["-loop", "1", "-framerate", str(FPS), "-t", str(dur + 1), "-i", str(png)]
+        fade = f"fade=in:st={t_in}:d=0.25:alpha=1"
+        if t_out is not None:
+            fade += f",fade=out:st={t_out - 0.2}:d=0.2:alpha=1"
+        fc.append(f"[{k + 1}:v]format=rgba,{fade}[c{k}]")
+        fc.append(f"[v{k}][c{k}]overlay=0:0[v{k + 1}]")
+    run(["ffmpeg", "-y", *inputs, "-filter_complex", ";".join(fc), "-map", f"[v{len(overlays)}]",
+         "-frames:v", str(n), "-an",
          "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", str(out)])
     return dur
 
