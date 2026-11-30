@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Монтаж доброго шуточного ролика «Экстралига дурачится на льду».
 
-    python3 hockey/make_hockey.py <папка с исходниками .mov> <выходной.mp4> [--no-music]
+    python3 hockey/make_hockey.py <папка с исходниками .mov> <выходной.mp4> [--no-music] [--en]
+
+--en       - подписи на английском (словарь EN ниже).
 
 --no-music - только шум арены и эффекты, чтобы наложить музыку в Instagram.
 
@@ -89,6 +91,24 @@ SEGMENTS = [
          sfx=[("whoosh", 0.0, 0.6), ("tick_low", 0.3, 0.6), ("tick_low", 0.55, 0.6)]),
 ]
 
+# Английские подписи: не дословный перевод, а то, как это сказали бы
+# англоязычные мама и малыши.  Ключ - русский текст из SEGMENTS.
+EN = {
+    "— Дышим-дышим\nсвежим воздухом, ребята!": "Deep breaths, boys!\nFresh air is good for you!",
+    "— Мальчики,\nсобираем игрушки!": "Clean-up time, boys!\nToys away!",
+    "!— Это моя шайба!\nЯ первый нашёл!": "!That's MY puck!\nI found it first!",
+    "!— Мама, мама, ты видела?\nЯ попал!": "!Mommy, Mommy, did you see?\nI got it in!",
+    "!— Чур, не я!": "!Not it!",
+    "!— Так нечестно,\nдавай ещё раз!": "!No fair!\nDo-over!",
+    "— И канистру\nна место отнеси": "And put the bucket\nback where it goes",
+    "!— Вжууух!\nСмотри, как умею!": "!Wheee!\nLook what I can do!",
+    "!— Мети-мети лёд!": "!Sweepy sweepy sweep!",
+    "— Мальчики, домой!": "Boys, time to go home!",
+    "!— Ну ещё пять минуточек!": "!Five more minutes, pleeease!",
+    "!— Батя на льду!\nРазбежались, пацаны!": "!Uh-oh, Dad's on the ice!\nEverybody scatter!",
+}
+ENGLISH = "--en" in sys.argv
+
 MUSIC_GAIN, AMBIENT_GAIN, SFX_GAIN = 0.50, 0.9, 0.8
 
 
@@ -159,7 +179,7 @@ def render_segment(s, clips, out, tmp, idx):
     overlays = []  # (png, появление, исчезновение)
     for k, (text, t_in, t_out, *y) in enumerate(s.get("caps", [])):
         png = tmp / f"cap{idx}_{k}.png"
-        caption_png(png, text, y[0] if y else s.get("cap_y", 1400))
+        caption_png(png, EN[text] if ENGLISH else text, y[0] if y else s.get("cap_y", 1400))
         overlays.append((png, t_in, t_out))
 
     if s["kind"] == "still":
@@ -333,7 +353,7 @@ def build_audio(clips, durs, tmp, out_wav, with_music=True):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if a != "--no-music"]
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if len(args) != 2:
         sys.exit(__doc__)
     clips = find_clips(Path(args[0]))
