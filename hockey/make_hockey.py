@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from kidsvideo import audio as au  # noqa: E402
@@ -123,18 +123,22 @@ def font(size):
 
 
 def caption_png(path, text, y0=1400):
-    """Подпись без плашки: крупный текст с синей обводкой и мягким тёмным
-    ореолом, чтобы читался и на белом льду, и на пёстрых трибунах."""
+    """Подпись на подложке «как в сторис»: полупрозрачная синяя плашка
+    со скруглёнными углами плотно облегает каждую строку."""
     accent = text.startswith("!")
-    text = text.lstrip("!")
-    kw = dict(font=font(66), anchor="mm", align="center", spacing=12)
-    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).multiline_text((W / 2, y0 + 4), text, fill=(6, 18, 44, 255), stroke_width=16,
-                                        stroke_fill=(6, 18, 44, 255), **kw)
-    img = glow.filter(ImageFilter.GaussianBlur(9))
-    img.putalpha(img.getchannel("A").point(lambda a: int(a * 0.75)))
-    ImageDraw.Draw(img).multiline_text((W / 2, y0), text, fill=YELLOW if accent else (255, 255, 255),
-                                       stroke_width=8, stroke_fill=NAVY, **kw)
+    lines = text.lstrip("!").split("\n")
+    f = font(60)
+    lh, pad_x, pad_y = 84, 30, 6
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    top = y0 - lh * len(lines) / 2
+    for i, line in enumerate(lines):                      # плашки строк слегка перекрываются и сливаются
+        w = d.textlength(line, font=f)
+        d.rounded_rectangle((W / 2 - w / 2 - pad_x, top + lh * i - pad_y, W / 2 + w / 2 + pad_x, top + lh * (i + 1) + pad_y),
+                            26, fill=NAVY + (215,))
+    for i, line in enumerate(lines):
+        d.text((W / 2, top + lh * i + lh / 2), line, font=f, anchor="mm",
+               fill=YELLOW if accent else (255, 255, 255))
     img.save(path)
 
 
