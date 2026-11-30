@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Монтаж доброго шуточного ролика «Экстралига дурачится на льду».
 
-    python3 hockey/make_hockey.py <папка с исходниками .mov> <выходной.mp4> [--no-music] [--en]
+    python3 hockey/make_hockey.py <папка с исходниками .mov> <выходной.mp4> [--no-music] [--en | --cs]
 
---en       - подписи на английском (словарь EN ниже).
+--en, --cs - подписи на английском или чешском (словари EN и CS ниже).
 
 --no-music - только шум арены и эффекты, чтобы наложить музыку в Instagram.
 
@@ -107,7 +107,21 @@ EN = {
     "!— Ну ещё пять минуточек!": "!Five more minutes, pleeease!",
     "!— Батя на льду!\nРазбежались, пацаны!": "!Uh-oh, Dad's on the ice!\nEverybody scatter!",
 }
-ENGLISH = "--en" in sys.argv
+CS = {
+    "— Дышим-дышим\nсвежим воздухом, ребята!": "Dýcháme, dýcháme, kluci!\nČerstvý vzduch je zdravý!",
+    "— Мальчики,\nсобираем игрушки!": "Kluci,\nuklízíme hračky!",
+    "!— Это моя шайба!\nЯ первый нашёл!": "!To je MŮJ puk!\nJá ho našel první!",
+    "!— Мама, мама, ты видела?\nЯ попал!": "!Mami, mami, vidělas to?\nJá se trefil!",
+    "!— Чур, не я!": "!Já ne!",
+    "!— Так нечестно,\nдавай ещё раз!": "!To není fér!\nJeště jednou!",
+    "— И канистру\nна место отнеси": "A kanystr\nvrať pěkně na místo",
+    "!— Вжууух!\nСмотри, как умею!": "!Vžžžum!\nKoukej, co umím!",
+    "!— Мети-мети лёд!": "!Zametej, zametej led!",
+    "— Мальчики, домой!": "Kluci, jde se domů!",
+    "!— Ну ещё пять минуточек!": "!Ještě pět minutek, prosím!",
+    "!— Батя на льду!\nРазбежались, пацаны!": "!Pozor, táta je na ledě!\nKluci, utíkejte!",
+}
+TRANSLATION = EN if "--en" in sys.argv else CS if "--cs" in sys.argv else None
 
 MUSIC_GAIN, AMBIENT_GAIN, SFX_GAIN = 0.50, 0.9, 0.8
 
@@ -179,7 +193,7 @@ def render_segment(s, clips, out, tmp, idx):
     overlays = []  # (png, появление, исчезновение)
     for k, (text, t_in, t_out, *y) in enumerate(s.get("caps", [])):
         png = tmp / f"cap{idx}_{k}.png"
-        caption_png(png, EN[text] if ENGLISH else text, y[0] if y else s.get("cap_y", 1400))
+        caption_png(png, TRANSLATION[text] if TRANSLATION else text, y[0] if y else s.get("cap_y", 1400))
         overlays.append((png, t_in, t_out))
 
     if s["kind"] == "still":
