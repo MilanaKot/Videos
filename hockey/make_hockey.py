@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Монтаж доброго шуточного ролика «Экстралига дурачится на льду».
 
-    python3 hockey/make_hockey.py <папка с исходниками .mov> <выходной.mp4>
+    python3 hockey/make_hockey.py <папка с исходниками .mov> <выходной.mp4> [--no-music]
+
+--no-music - только шум арены и эффекты, чтобы наложить музыку в Instagram.
 
 Исходники в репозиторий не кладём (личное видео, большие файлы) - скрипт ищет
 их в папке по хвосту имени файла и длительности.  Весь монтаж описан списком
@@ -18,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from kidsvideo import audio as au  # noqa: E402
@@ -32,7 +34,8 @@ YELLOW = (255, 214, 64)
 # Три файла называются IMG_9246.mov, поэтому различаем их по длительности.
 CLIPS = {
     "A": ("IMG_9243.mov", 29.0),   # сбор шайб на коленках у ворот
-    "B": ("IMG_9244.mov", 13.7),   # «кёрлинг»: стойка и подметальщики
+    "B": ("IMG_9244.mov", 13.7),
+    "C1": ("IMG_9246.mov", 3.9),   # команда у ворот, тихий кусок   # «кёрлинг»: стойка и подметальщики
     "C2": ("IMG_9246.mov", 11.6),  # шпагат, толпа у ворот
     "C3": ("IMG_9246.mov", 16.5),  # сбор шайб крупно
     "D": ("IMG_9247.mov", 27.8),   # камень-ножницы-бумага, канистру везут клюшкой
@@ -52,14 +55,16 @@ SEGMENTS = [
     dict(kind="clip", src="C3", start=12.3, end=16.0,
          caps=[("!— Это моя шайба!\nЯ первый нашёл!", 0.3, None)],
          sfx=[("blip", 0.3, 0.5)]),
-    dict(kind="clip", src="C2", start=1.0, end=4.7, speed=0.8,
-         caps=[("!— Мама, мама, ты видела?\nЯ попал!", 1.75, None)], cap_y=430,
-         sfx=[("whoosh", 0.0, 0.5), ("boing", 0.9, 0.6), ("tick4", 1.75, 0.6), ("sparkle", 1.85, 0.5)]),
+    dict(kind="clip", src="C2", start=1.0, end=3.0,           # едет в шпагате с шайбой
+         sfx=[("whoosh", 0.0, 0.5), ("boing", 0.9, 0.6)]),
+    dict(kind="clip", src="C2", start=5.3, end=9.3,           # довёз и положил в канистру (на 7.2 c)
+         caps=[("!— Мама, мама, ты видела?\nЯ попал!", 1.9, None)],
+         sfx=[("tick4", 1.9, 0.6), ("sparkle", 2.0, 0.5)]),
     dict(kind="clip", src="D", start=1.0, end=3.6,
          caps=[("!— Чур, не я!", 0.2, None)], cap_y=430,
          sfx=[("blip", 0.2, 0.5)]),
     dict(kind="clip", src="D", start=8.0, end=11.2,
-         caps=[("!— Так нечестно,\nдавай ещё раз!", 1.2, None)], cap_y=430,
+         caps=[("!— Так нечестно,\nдавай ещё раз!", 0.4, None)], cap_y=430,
          sfx=[("tick1", 0.3, 0.6), ("tick2", 1.0, 0.6), ("tick3", 1.7, 0.6), ("tick4", 2.4, 0.7)]),
     dict(kind="clip", src="D", start=12.3, end=20.3, speed=1.6,
          caps=[("— И канистру\nна место отнеси", 0.8, None)],
@@ -70,13 +75,13 @@ SEGMENTS = [
     dict(kind="clip", src="B", start=5.6, end=9.2,
          caps=[("!— Быстрей-быстрей-быстрей!", 0.3, None)],
          sfx=[("whoosh", 0.2, 0.35), ("whoosh", 0.9, 0.35), ("whoosh", 1.6, 0.35)]),
-    dict(kind="clip", src="C2", start=7.6, end=11.6,
-         caps=[("— Мальчики, домой!", 0.3, None, 1350),
-               ("!— Ну ещё пять минуточек!", 1.7, None, 1450)],
-         sfx=[("pop", 0.3, 0.45), ("sparkle", 1.7, 0.6)]),
+    dict(kind="clip", src="C1", start=0.0, end=3.9,
+         caps=[("— Мальчики, домой!", 0.2, None, 310),
+               ("!— Ну ещё пять минуточек!", 1.5, None, 420)],
+         sfx=[("pop", 0.2, 0.45), ("sparkle", 1.5, 0.6)]),
 ]
 
-MUSIC_GAIN, AMBIENT_GAIN, SFX_GAIN = 0.55, 0.30, 0.9
+MUSIC_GAIN, AMBIENT_GAIN, SFX_GAIN = 0.50, 0.9, 0.8
 
 
 def run(cmd):
@@ -105,33 +110,23 @@ def find_clips(folder: Path):
 
 def font(size):
     f = ImageFont.truetype(FONT, size)
-    f.set_variation_by_axes([700])  # вариативный шрифт: ось одна, жирность
+    f.set_variation_by_axes([800])  # вариативный шрифт: ось одна, жирность
     return f
 
 
-def _text(d, xy, text, font, fill, stroke=5):
-    """Текст с синей обводкой и мягкой тенью - читается и на льду, и на трибунах."""
-    x, y = xy
-    kw = dict(font=font, anchor="mm", align="center", spacing=10)
-    d.multiline_text((x + 3, y + 5), text, fill=(0, 0, 0, 90), stroke_width=stroke, stroke_fill=(0, 0, 0, 90), **kw)
-    d.multiline_text((x, y), text, fill=fill, stroke_width=stroke, stroke_fill=NAVY, **kw)
-
-
 def caption_png(path, text, y0=1400):
-    """Подпись без плашки, чтобы не закрывать кадр."""
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    """Подпись без плашки: крупный текст с синей обводкой и мягким тёмным
+    ореолом, чтобы читался и на белом льду, и на пёстрых трибунах."""
     accent = text.startswith("!")
-    _text(ImageDraw.Draw(img), (W / 2, y0), text.lstrip("!"), font(60),
-          YELLOW if accent else (255, 255, 255))
-    img.save(path)
-
-
-def title_png(path, big, small):
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.rectangle((0, 0, W, H), fill=NAVY + (70,))
-    _text(d, (W / 2, 760), big, font(122), (255, 255, 255), stroke=8)
-    _text(d, (W / 2, 980), small, font(48), YELLOW)
+    text = text.lstrip("!")
+    kw = dict(font=font(66), anchor="mm", align="center", spacing=12)
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(glow).multiline_text((W / 2, y0 + 4), text, fill=(6, 18, 44, 255), stroke_width=16,
+                                        stroke_fill=(6, 18, 44, 255), **kw)
+    img = glow.filter(ImageFilter.GaussianBlur(9))
+    img.putalpha(img.getchannel("A").point(lambda a: int(a * 0.75)))
+    ImageDraw.Draw(img).multiline_text((W / 2, y0), text, fill=YELLOW if accent else (255, 255, 255),
+                                       stroke_width=8, stroke_fill=NAVY, **kw)
     img.save(path)
 
 
@@ -150,10 +145,6 @@ def render_segment(s, clips, out, tmp, idx):
     dur = n / FPS
     src = str(clips[s["src"]])
     overlays = []  # (png, появление, исчезновение)
-    if "title" in s:
-        png = tmp / f"cap{idx}.png"
-        title_png(png, *s["title"])
-        overlays.append((png, 0.0, None))
     for k, (text, t_in, t_out, *y) in enumerate(s.get("caps", [])):
         png = tmp / f"cap{idx}_{k}.png"
         caption_png(png, text, y[0] if y else s.get("cap_y", 1400))
@@ -199,52 +190,142 @@ def sfx_bank():
     }
 
 
-def ambient(s, clips, tmp, idx):
-    """Живой звук арены для кусков на обычной/ускоренной скорости."""
-    speed = s.get("speed", 1.0)
-    if s["kind"] == "still" or speed < 1.0:
-        return None
-    wav = tmp / f"amb{idx}.wav"
-    af = f"atempo={speed}," if speed != 1.0 else ""
-    run(["ffmpeg", "-y", "-ss", str(s["start"]), "-t", str(s["end"] - s["start"]), "-i", str(clips[s["src"]]),
-         "-vn", "-af", f"{af}highpass=f=120", "-ac", "1", "-ar", str(au.SR), "-c:a", "pcm_s16le", str(wav)])
-    x = au.read_wav(wav)
-    fade = int(0.08 * au.SR)
-    if len(x) > 2 * fade:
-        x[:fade] *= np.linspace(0, 1, fade)
-        x[-fade:] *= np.linspace(1, 0, fade)
-    return x
+def _whistle(freq, d):
+    """Художественный свист: синус с вибрато и лёгким придыханием."""
+    t = au.t_axis(d)
+    f = freq * (1 + 0.012 * np.sin(2 * np.pi * 5.5 * t) * np.minimum(1, t / 0.12))
+    f *= 1 - 0.03 * np.exp(-t * 40)                       # подъезд к ноте снизу
+    y = np.sin(2 * np.pi * np.cumsum(f) / au.SR) + 0.08 * np.sin(4 * np.pi * np.cumsum(f) / au.SR)
+    y += 0.03 * au.rng.standard_normal(len(t))
+    return y * au.env_adsr(len(t), 0.03, 0.06)
 
 
-def build_audio(clips, durs, tmp, out_wav):
+def _tuba(freq, d):
+    t = au.t_axis(d)
+    y = sum(np.sin(2 * np.pi * freq * k * t) / k ** 1.6 for k in range(1, 7))
+    return y * np.exp(-t * 3.5) * au.env_adsr(len(t), 0.012, 0.05)
+
+
+# Полька «ум-па» в до мажоре: туба на сильные доли, щипки на слабые, мелодию
+# насвистывают.  Такт = 2 доли; на такт: аккорд и 4 восьмых мелодии (0 - пауза).
+_POLKA = [
+    ((48, 55), (64, 67, 72), (76, 79, 84, 79)), ((48, 55), (64, 67, 72), (76, 79, 84, 0)),
+    ((43, 50), (62, 65, 71), (74, 79, 83, 79)), ((43, 50), (62, 65, 71), (74, 79, 83, 0)),
+    ((43, 50), (62, 65, 71), (77, 81, 83, 86)), ((43, 50), (62, 65, 71), (86, 83, 79, 77)),
+    ((48, 55), (64, 67, 72), (76, 79, 84, 88)), ((48, 55), (64, 67, 72), (84, 0, 0, 0)),
+    ((41, 48), (65, 69, 72), (81, 84, 89, 84)), ((41, 48), (65, 69, 72), (81, 84, 89, 0)),
+    ((48, 55), (64, 67, 72), (79, 84, 88, 84)), ((48, 55), (64, 67, 72), (79, 84, 88, 0)),
+    ((43, 50), (62, 65, 71), (77, 79, 83, 86)), ((43, 50), (62, 65, 71), (89, 86, 83, 79)),
+    ((48, 55), (64, 67, 72), (84, 88, 91, 88)), ((48, 55), (64, 67, 72), (84, 0, 0, 0)),
+]
+
+
+def music_polka(duration, bpm=126):
+    beat = 60 / bpm
+    out = np.zeros(int(duration * au.SR) + 2 * au.SR)
+    t0 = 0.0
+    while t0 < duration:
+        for bass, chord, mel in _POLKA:
+            for k in range(2):
+                au.place(out, _tuba(au._midi(bass[k]), beat * 0.9), t0 + k * beat, 0.34)
+                for j, m in enumerate(chord):                                   # «па» на слабую долю
+                    au.place(out, au._pluck(au._midi(m), beat * 0.35, 0.9), t0 + k * beat + beat / 2 + j * 0.008, 0.10)
+                au.place(out, au.sfx_tick(1400.0), t0 + k * beat + beat / 2, 0.05)  # коробочка
+            i = 0
+            while i < 4:
+                if mel[i]:
+                    n = 1
+                    while i + n < 4 and mel[i + n] == 0:                         # пауза продлевает ноту
+                        n += 1
+                    au.place(out, _whistle(au._midi(mel[i]), beat / 2 * n * 0.95), t0 + i * beat / 2, 0.20)
+                    i += n
+                else:
+                    i += 1
+            t0 += 2 * beat
+    return au.reverb(out, wet=0.12, decay=0.12, length=0.3)[: int(duration * au.SR)]
+
+
+def arena_bed(clips, total, tmp):
+    """Шум арены без голосов рядом с камерой.
+
+    Голоса у камеры и крики гораздо громче ровного гула катка, поэтому берём
+    из всех исходников только тихие участки (по энергии в речевой полосе
+    250-3500 Гц), склеиваем их внахлёст и растягиваем на весь ролик.  Звук
+    при этом не синхронен с картинкой - для ровного гула это незаметно.
+    """
+    sr, hop = au.SR, int(0.25 * au.SR)
+    tracks = []
+    for key, path in sorted(clips.items()):
+        wav = tmp / f"src_{key}.wav"
+        run(["ffmpeg", "-y", "-i", str(path), "-vn", "-af", "highpass=f=100", "-ac", "1", "-ar", str(sr),
+             "-c:a", "pcm_s16le", str(wav)])
+        x = au.read_wav(wav)
+        f = np.fft.rfftfreq(hop, 1 / sr)
+        band = (f > 250) & (f < 3500)
+        lvl = np.array([10 * np.log10((np.abs(np.fft.rfft(x[i:i + hop] * np.hanning(hop))) ** 2)[band].sum() / hop + 1e-12)
+                        for i in range(0, len(x) - hop, hop)])
+        tracks.append((x, lvl))
+    all_lvl = np.concatenate([lv for _, lv in tracks])
+    med = np.median(all_lvl)
+    hi = np.percentile(all_lvl, 35)           # тише этого - гул без близких голосов
+    lo = med - 12                             # ещё тише - запись ещё не «проснулась»
+    pieces = []
+    for x, lvl in tracks:
+        ok = (lvl < hi) & (lvl > lo)
+        i = 0
+        while i < len(ok):
+            j = i
+            while j < len(ok) and ok[j]:
+                j += 1
+            if j - i >= 4:                    # участки от секунды
+                pieces.append(x[i * hop: j * hop])
+            i = max(j, i + 1)
+    if not pieces:
+        return np.zeros(int(total * sr))
+    xf = int(0.3 * sr)
+    bed = np.zeros(0)
+    k = 0
+    while len(bed) < int(total * sr) + xf:
+        pc = pieces[k % len(pieces)].copy()
+        k += 1
+        pc[:xf] *= np.linspace(0, 1, xf)
+        pc[-xf:] *= np.linspace(1, 0, xf)
+        if len(bed) >= xf:
+            bed[-xf:] += pc[:xf]
+            bed = np.concatenate([bed, pc[xf:]])
+        else:
+            bed = pc
+    bed = bed[: int(total * sr)]
+    return bed / (np.sqrt(np.mean(bed ** 2)) or 1.0) * 0.07   # ровный негромкий фон
+
+
+def build_audio(clips, durs, tmp, out_wav, with_music=True):
     total = sum(durs)
     n = int(total * au.SR)
-    mus = au.normalize(au.music(total, bpm=116), 1.0)
-    amb, fx = np.zeros(n), np.zeros(n)
+    fx = np.zeros(n)
     bank = sfx_bank()
     t0 = 0.0
-    for i, (s, d) in enumerate(zip(SEGMENTS, durs)):
-        a = ambient(s, clips, tmp, i)
-        if a is not None:
-            au.place(amb, a[: int(d * au.SR)], t0)
+    for s, d in zip(SEGMENTS, durs):
         for name, at, gain in s.get("sfx", []):
             au.place(fx, bank[name], t0 + at, gain)
         t0 += d
-    # живой звук записан с очень разной громкостью: приводим к общему уровню
-    peak = np.percentile(np.abs(amb), 99.5) or 1.0
-    amb = np.tanh(amb / peak * 0.9)
-    mix = MUSIC_GAIN * mus[:n] + AMBIENT_GAIN * amb + SFX_GAIN * fx
+    mix = AMBIENT_GAIN * arena_bed(clips, total, tmp) + SFX_GAIN * fx * (1.0 if with_music else 0.6)
+    if with_music:
+        mix += MUSIC_GAIN * au.normalize(music_polka(total), 1.0)[:n]
+    else:
+        mix *= 2.0
     fo = int(1.2 * au.SR)
     mix[-fo:] *= np.linspace(1, 0, fo) ** 1.5
     mix[: int(0.05 * au.SR)] *= np.linspace(0, 1, int(0.05 * au.SR))
-    au.write_wav(out_wav, au.normalize(np.tanh(mix * 1.2), 0.92))
+    au.write_wav(out_wav, np.tanh(mix * 1.3) * 0.92)
 
 
 def main():
-    if len(sys.argv) != 3:
+    args = [a for a in sys.argv[1:] if a != "--no-music"]
+    if len(args) != 2:
         sys.exit(__doc__)
-    clips = find_clips(Path(sys.argv[1]))
-    out = Path(sys.argv[2])
+    clips = find_clips(Path(args[0]))
+    out = Path(args[1])
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as t:
         tmp = Path(t)
@@ -256,7 +337,7 @@ def main():
                 f.write(f"file '{seg}'\n")
                 print(f"кусок {i + 1}/{len(SEGMENTS)}: {durs[-1]:.2f} c", flush=True)
         wav = tmp / "mix.wav"
-        build_audio(clips, durs, tmp, wav)
+        build_audio(clips, durs, tmp, wav, with_music="--no-music" not in sys.argv)
         run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-i", str(wav),
              "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(out)])
     print(f"готово: {out} ({sum(durs):.1f} c)")
