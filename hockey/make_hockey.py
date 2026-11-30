@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Монтаж доброго шуточного ролика «Экстралига дурачится на льду».
 
-    python3 hockey/make_hockey.py <папка с исходниками .mov> <выходной.mp4> [--no-music] [--en | --cs]
+    python3 hockey/make_hockey.py <папка с исходниками .mov> <выходной.mp4> [--no-music | --both] [--en | --cs]
 
 --en, --cs - подписи на английском или чешском (словари EN и CS ниже).
 
 --no-music - только шум арены и эффекты, чтобы наложить музыку в Instagram.
+--both     - сразу два файла: с музыкой и <имя>_no_music без неё.
 
 Исходники в репозиторий не кладём (личное видео, большие файлы) - скрипт ищет
 их в папке по хвосту имени файла и длительности.  Весь монтаж описан списком
@@ -74,7 +75,7 @@ SEGMENTS = [
          caps=[("!— Так нечестно,\nдавай ещё раз!", 0.4, None)], cap_y=430,
          sfx=[("tick1", 0.3, 0.6), ("tick2", 1.0, 0.6), ("tick3", 1.7, 0.6), ("tick4", 2.4, 0.7)]),
     dict(kind="clip", src="D", start=12.3, end=20.3, speed=1.6,
-         caps=[("— И канистру\nна место отнеси", 0.8, None)],
+         caps=[("— И корзину с игрушками\nна место отнеси", 0.8, None)],
          sfx=[("whoosh", 0.0, 0.6), ("pop", 0.8, 0.45)]),
     dict(kind="clip", src="B", start=0.2, end=4.4, crop=(190, 330, 800, 1422),
          caps=[("!— Вжууух!\nСмотри, как умею!", 0.5, None)],
@@ -100,7 +101,7 @@ EN = {
     "!— Мама, мама, ты видела?\nЯ попал!": "!Mommy, Mommy, did you see?\nI got it in!",
     "!— Чур, не я!": "!Not it!",
     "!— Так нечестно,\nдавай ещё раз!": "!No fair!\nDo-over!",
-    "— И канистру\nна место отнеси": "And put the bucket\nback where it goes",
+    "— И корзину с игрушками\nна место отнеси": "And put the toy basket\nback where it goes",
     "!— Вжууух!\nСмотри, как умею!": "!Wheee!\nLook what I can do!",
     "!— Мети-мети лёд!": "!Sweepy sweepy sweep!",
     "— Мальчики, домой!": "Boys, time to go home!",
@@ -114,7 +115,7 @@ CS = {
     "!— Мама, мама, ты видела?\nЯ попал!": "!Mami, mami, vidělas to?\nJá se trefil!",
     "!— Чур, не я!": "!Já ne!",
     "!— Так нечестно,\nдавай ещё раз!": "!To není fér!\nJeště jednou!",
-    "— И канистру\nна место отнеси": "A kanystr\nvrať pěkně na místo",
+    "— И корзину с игрушками\nна место отнеси": "A košík s hračkami\nvrať pěkně na místo",
     "!— Вжууух!\nСмотри, как умею!": "!Vžžžum!\nKoukej, co umím!",
     "!— Мети-мети лёд!": "!Zametej, zametej led!",
     "— Мальчики, домой!": "Kluci, jde se domů!",
@@ -382,11 +383,16 @@ def main():
                 durs.append(render_segment(s, clips, seg, tmp, i))
                 f.write(f"file '{seg}'\n")
                 print(f"кусок {i + 1}/{len(SEGMENTS)}: {durs[-1]:.2f} c", flush=True)
-        wav = tmp / "mix.wav"
-        build_audio(clips, durs, tmp, wav, with_music="--no-music" not in sys.argv)
-        run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-i", str(wav),
-             "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(out)])
-    print(f"готово: {out} ({sum(durs):.1f} c)")
+        # --both: одна и та же картинка с музыкой и рядом файл *_no_music без неё
+        variants = [(out, "--no-music" not in sys.argv)]
+        if "--both" in sys.argv:
+            variants = [(out, True), (out.with_name(out.stem + "_no_music" + out.suffix), False)]
+        for target, with_music in variants:
+            wav = tmp / "mix.wav"
+            build_audio(clips, durs, tmp, wav, with_music=with_music)
+            run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-i", str(wav),
+                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(target)])
+            print(f"готово: {target} ({sum(durs):.1f} c)")
 
 
 if __name__ == "__main__":
