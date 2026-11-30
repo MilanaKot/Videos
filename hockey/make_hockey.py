@@ -39,33 +39,41 @@ CLIPS = {
 }
 
 # kind: "still" - стоп-кадр с медленным наездом, "clip" - кусок видео.
-# caps: [(текст, появление, исчезновение)] в секундах от начала куска
-# (None - до конца куска); текст с "!" в начале - жёлтый (реплика, финал);
-# cap_y - высота подписи, если герой внизу кадра; title - большая заставка.
+# caps: [(текст, появление, исчезновение[, высота])] в секундах от начала куска
+# (None - до конца куска).  Подписи - диалог: белые реплики говорит мама,
+# жёлтые (текст с "!" в начале) - «малыши»-хоккеисты.
+# cap_y - высота подписей куска, если герой внизу кадра.
 # crop: (x, y, w, h) в исходном кадре 1080x1920 - приблизить мелкого героя.
 # sfx: [(имя эффекта, время от начала куска, громкость)].
 SEGMENTS = [
     dict(kind="clip", src="A", start=0.0, end=6.2,
-         caps=[("Старшая группа детсада\n«Шайбочка»", 1.4, None)],
+         caps=[("— Мальчики,\nсобираем игрушки!", 1.4, None)],
          sfx=[("whoosh", 0.0, 0.6), ("pop", 1.4, 0.45)]),
     dict(kind="clip", src="C3", start=12.3, end=16.0,
-         sfx=[]),
+         caps=[("!— Это моя шайба!\nЯ первый нашёл!", 0.3, None)],
+         sfx=[("blip", 0.3, 0.5)]),
     dict(kind="clip", src="C2", start=1.0, end=4.7, speed=0.8,
          caps=[("!— Мама, мама, ты видела?\nЯ попал!", 1.75, None)], cap_y=430,
          sfx=[("whoosh", 0.0, 0.5), ("boing", 0.9, 0.6), ("tick4", 1.75, 0.6), ("sparkle", 1.85, 0.5)]),
     dict(kind="clip", src="D", start=1.0, end=3.6,
-         sfx=[]),
+         caps=[("!— Чур, не я!", 0.2, None)], cap_y=430,
+         sfx=[("blip", 0.2, 0.5)]),
     dict(kind="clip", src="D", start=8.0, end=11.2,
+         caps=[("!— Так нечестно,\nдавай ещё раз!", 1.2, None)], cap_y=430,
          sfx=[("tick1", 0.3, 0.6), ("tick2", 1.0, 0.6), ("tick3", 1.7, 0.6), ("tick4", 2.4, 0.7)]),
     dict(kind="clip", src="D", start=12.3, end=20.3, speed=1.6,
-         sfx=[("whoosh", 0.0, 0.6)]),
+         caps=[("— И канистру\nна место отнеси", 0.8, None)],
+         sfx=[("whoosh", 0.0, 0.6), ("pop", 0.8, 0.45)]),
     dict(kind="clip", src="B", start=0.2, end=4.4, crop=(190, 330, 800, 1422),
-         sfx=[]),
+         caps=[("— Не сиди на льду,\nпростудишься!", 0.5, None)],
+         sfx=[("pop", 0.5, 0.45)]),
     dict(kind="clip", src="B", start=5.6, end=9.2,
+         caps=[("!— Быстрей-быстрей-быстрей!", 0.3, None)],
          sfx=[("whoosh", 0.2, 0.35), ("whoosh", 0.9, 0.35), ("whoosh", 1.6, 0.35)]),
     dict(kind="clip", src="C2", start=7.6, end=11.6,
-         caps=[("!Хоккей — дело серьёзное.\nИногда.", 0.3, None)],
-         sfx=[("sparkle", 0.3, 0.6)]),
+         caps=[("— Мальчики, домой!", 0.3, None, 1350),
+               ("!— Ну ещё пять минуточек!", 1.7, None, 1450)],
+         sfx=[("pop", 0.3, 0.45), ("sparkle", 1.7, 0.6)]),
 ]
 
 MUSIC_GAIN, AMBIENT_GAIN, SFX_GAIN = 0.55, 0.30, 0.9
@@ -146,9 +154,9 @@ def render_segment(s, clips, out, tmp, idx):
         png = tmp / f"cap{idx}.png"
         title_png(png, *s["title"])
         overlays.append((png, 0.0, None))
-    for k, (text, t_in, t_out) in enumerate(s.get("caps", [])):
+    for k, (text, t_in, t_out, *y) in enumerate(s.get("caps", [])):
         png = tmp / f"cap{idx}_{k}.png"
-        caption_png(png, text, s.get("cap_y", 1400))
+        caption_png(png, text, y[0] if y else s.get("cap_y", 1400))
         overlays.append((png, t_in, t_out))
 
     if s["kind"] == "still":
