@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Монтаж доброго шуточного ролика «Экстралига дурачится на льду».
 
-    python3 hockey/make_hockey.py <папка с исходниками .mov> <выходной.mp4> [--no-music | --both] [--en | --cs]
+    python3 hockey/make_hockey.py <папка с исходниками .mov> <выходной.mp4> [--no-music | --both] [--en | --cs | --no-captions]
 
 --en, --cs - подписи на английском или чешском (словари EN и CS ниже).
 
 --no-music - только шум арены и эффекты, чтобы наложить музыку в Instagram.
+--no-captions - без подписей (и без звуков, которыми подписи появляются).
 --both     - сразу два файла: с музыкой и <имя>_no_music без неё.
 
 Исходники в репозиторий не кладём (личное видео, большие файлы) - скрипт ищет
@@ -126,6 +127,8 @@ CS = {
     "!— Батя на льду!\nРазбежались, пацаны!": "!Pozor, táta je na ledě!\nKluci, utíkejte!",
 }
 TRANSLATION = EN if "--en" in sys.argv else CS if "--cs" in sys.argv else None
+NO_CAPTIONS = "--no-captions" in sys.argv
+CAPTION_SFX = {"pop", "blip", "sparkle", "tick_low"}   # звуки появления подписей
 
 MUSIC_GAIN, AMBIENT_GAIN, SFX_GAIN = 0.50, 0.9, 0.8
 
@@ -195,7 +198,7 @@ def render_segment(s, clips, out, tmp, idx):
     dur = n / FPS
     src = str(clips[s["src"]])
     overlays = []  # (png, появление, исчезновение)
-    for k, (text, t_in, t_out, *y) in enumerate(s.get("caps", [])):
+    for k, (text, t_in, t_out, *y) in enumerate([] if NO_CAPTIONS else s.get("caps", [])):
         png = tmp / f"cap{idx}_{k}.png"
         caption_png(png, TRANSLATION[text] if TRANSLATION else text, y[0] if y else s.get("cap_y", CAP_Y))
         overlays.append((png, t_in, t_out))
@@ -357,6 +360,8 @@ def build_audio(clips, durs, tmp, out_wav, with_music=True):
     t0 = 0.0
     for s, d in zip(SEGMENTS, durs):
         for name, at, gain in s.get("sfx", []):
+            if NO_CAPTIONS and name in CAPTION_SFX:
+                continue
             au.place(fx, bank[name], t0 + at, gain)
         t0 += d
     mix = AMBIENT_GAIN * arena_bed(clips, total, tmp) + SFX_GAIN * fx * (1.0 if with_music else 0.6)
